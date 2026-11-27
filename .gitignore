@@ -1,6 +1,0 @@
-public_html/config.php
-public_html/data/*
-!public_html/data/.htaccess
-!public_html/data/.gitkeep
-public_html/uploads/*
-!public_html/uploads/.htaccess
