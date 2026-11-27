@@ -24,8 +24,12 @@ add_action('admin_post_sszv_save', function () {
     $o['fb_graph_version'] = preg_match('/^v\d+\.\d+$/', (string)($in['fb_graph_version'] ?? '')) ? $in['fb_graph_version'] : '';
     $o['fb_page_url'] = esc_url_raw((string)($in['fb_page_url'] ?? ''));
     $o['fb_categories'] = array_map('sanitize_title', (array)($in['fb_categories'] ?? []));
-    if (trim((string)($in['fb_token'] ?? '')) !== '') {
-        $o['fb_token'] = sanitize_text_field(trim((string)$in['fb_token']));
+    $tok = (string)($in['fb_token'] ?? '');
+    if (trim($tok) !== '') {
+        // Чести грешки при копирање: наводници, „"access_token": …“, празни места/нови редови.
+        $tok = preg_replace('/^.*access_token["\']?\s*[:=]\s*/i', '', $tok);
+        $tok = preg_replace('/[^A-Za-z0-9_\-|]/', '', $tok);
+        $o['fb_token'] = $tok;
     }
     if (!empty($in['fb_token_clear'])) {
         $o['fb_token'] = '';
@@ -70,7 +74,10 @@ function sszv_settings_page(): void
       <tr><th><label for="fbid">Page ID</label></th><td><input id="fbid" name="fb_page_id" class="regular-text" value="<?php echo esc_attr($o['fb_page_id']); ?>" placeholder="пр. 61550000000000">
         <p class="description">Facebook страница → За нас (About) → Транспарентност на страницата → Page ID.</p></td></tr>
       <tr><th><label for="fbt">Page Access Token</label></th><td><input id="fbt" name="fb_token" type="password" class="regular-text" autocomplete="off" placeholder="<?php echo $o['fb_token'] ? '•••••• поставен — внеси нов за замена' : 'EAAG…'; ?>">
-        <?php if ($o['fb_token']): ?><label><input type="checkbox" name="fb_token_clear" value="1"> избриши токен</label><?php endif; ?>
+        <?php if ($o['fb_token']): ?><label><input type="checkbox" name="fb_token_clear" value="1"> избриши токен</label>
+          <p class="description">Зачуван токен: <code><?php echo esc_html(substr($o['fb_token'], 0, 6)); ?>…</code>, <?php echo strlen($o['fb_token']); ?> знаци
+          <?php if (strpos($o['fb_token'], 'EAA') !== 0 || strlen($o['fb_token']) < 100): ?><strong style="color:#b32d2e"> — ова не изгледа како Facebook токен (треба да почнува со EAA и да има 150+ знаци).</strong><?php endif; ?></p>
+        <?php endif; ?>
         <p class="description">Трајен токен со дозвола <code>pages_manage_posts</code>. Упатство: README во приклучокот.</p></td></tr>
       <tr><th>Кои вести се „важни“</th><td>
         <?php foreach ($cats as $c): ?>
