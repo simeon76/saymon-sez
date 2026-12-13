@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Saymon Sez Вести+ (Facebook + Google)
  * Description:       Автоматски ги објавува важните вести (Тетово, Гостивар, Полог) на Facebook страницата и додава SEO за Google: NewsArticle структурирани податоци, мета опис, Google News sitemap и IndexNow.
- * Version:           1.0.2
+ * Version:           1.0.3
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Saymon Sez
@@ -12,7 +12,7 @@
 
 defined('ABSPATH') || exit;
 
-define('SSZV_VERSION', '1.0.2');
+define('SSZV_VERSION', '1.0.3');
 define('SSZV_FILE', __FILE__);
 define('SSZV_OPT', 'sszv_settings');
 
@@ -79,6 +79,42 @@ register_activation_hook(__FILE__, function () {
 register_deactivation_hook(__FILE__, function () {
     wp_clear_scheduled_hook('sszv_fb_share');
     flush_rewrite_rules();
+});
+
+/*
+ * Некои хостинзи (CGI/FastCGI, LiteSpeed со одредени поставки) го ставаат
+ * Authorization заглавјето само во REDIRECT_HTTP_AUTHORIZATION — копирај го
+ * таму каде што WordPress го бара, за да работат лозинките за апликации.
+ */
+if (empty($_SERVER['PHP_AUTH_USER']) && empty($_SERVER['HTTP_AUTHORIZATION']) && !empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION'])) {
+    $_SERVER['HTTP_AUTHORIZATION'] = $_SERVER['REDIRECT_HTTP_AUTHORIZATION'];
+}
+if (empty($_SERVER['PHP_AUTH_USER']) && !empty($_SERVER['HTTP_AUTHORIZATION'])
+    && stripos($_SERVER['HTTP_AUTHORIZATION'], 'basic ') === 0) {
+    $pair = explode(':', (string)base64_decode(substr($_SERVER['HTTP_AUTHORIZATION'], 6)), 2);
+    if (count($pair) === 2) {
+        [$_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW']] = $pair;
+    }
+}
+
+/** Дијагностика за автоматско објавување: /wp-json/sszv/v1/auth-check (без тајни). */
+add_action('rest_api_init', function () {
+    register_rest_route('sszv/v1', '/auth-check', [
+        'methods'             => 'GET',
+        'permission_callback' => '__return_true',
+        'callback'            => function () {
+            global $wp_rest_application_password_status;
+            $err = is_wp_error($wp_rest_application_password_status) ? $wp_rest_application_password_status->get_error_code() : null;
+            return [
+                'auth_header_received'  => !empty($_SERVER['PHP_AUTH_USER']) || !empty($_SERVER['HTTP_AUTHORIZATION']) || !empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION']),
+                'app_passwords_enabled' => function_exists('wp_is_application_passwords_available') && wp_is_application_passwords_available(),
+                'logged_in_user'        => is_user_logged_in() ? wp_get_current_user()->user_login : null,
+                'can_publish'           => current_user_can('publish_posts'),
+                'auth_error'            => $err,
+                'plugin_version'        => SSZV_VERSION,
+            ];
+        },
+    ]);
 });
 
 add_filter('plugin_action_links_' . plugin_basename(__FILE__), function ($links) {
