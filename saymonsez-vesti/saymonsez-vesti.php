@@ -97,6 +97,29 @@ if (empty($_SERVER['PHP_AUTH_USER']) && !empty($_SERVER['HTTP_AUTHORIZATION'])
     }
 }
 
+/*
+ * Мета-полиња достапни преку REST (само за најавени уредници), за автоматското
+ * објавување: дали веста оди на Facebook, оригиналниот извор (за дупликати) и
+ * резултатот од Facebook објавата.
+ */
+add_action('init', function () {
+    $auth = fn() => current_user_can('edit_posts');
+    register_post_meta('post', '_sszv_fb_mode', [
+        'type' => 'string', 'single' => true, 'show_in_rest' => true, 'auth_callback' => $auth,
+        'sanitize_callback' => fn($v) => in_array($v, ['yes', 'no'], true) ? $v : '',
+    ]);
+    register_post_meta('post', '_sszv_source_url', [
+        'type' => 'string', 'single' => true, 'show_in_rest' => true, 'auth_callback' => $auth,
+        'sanitize_callback' => 'esc_url_raw',
+    ]);
+    foreach (['_sszv_fb_id', '_sszv_fb_error'] as $k) {
+        register_post_meta('post', $k, [
+            'type' => 'string', 'single' => true, 'show_in_rest' => true,
+            'auth_callback' => fn() => false, // само за читање преку REST
+        ]);
+    }
+});
+
 /** Дијагностика за автоматско објавување: /wp-json/sszv/v1/auth-check (без тајни). */
 add_action('rest_api_init', function () {
     register_rest_route('sszv/v1', '/auth-check', [
