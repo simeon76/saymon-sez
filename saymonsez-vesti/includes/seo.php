@@ -29,14 +29,14 @@ function sszv_category_fallback(string $slug, string $name): string
 
 function sszv_description(): string
 {
-    if (is_singular()) {
+    if (is_front_page() || is_home()) {
+        $d = 'Saymon Sez — најнови вести од Тетово, Гостивар и Полог, како и најважното од Македонија: хроника, култура, спорт и занимливости.';
+    } elseif (is_singular()) {
         $p = get_queried_object();
         $d = has_excerpt($p) ? $p->post_excerpt : wp_strip_all_tags(strip_shortcodes($p->post_content));
     } elseif (is_category() || is_tag() || is_tax()) {
         $t = get_queried_object();
         $d = trim(wp_strip_all_tags(term_description($t))) ?: sszv_category_fallback($t->slug, $t->name);
-    } elseif (is_front_page() || is_home()) {
-        $d = 'Saymon Sez — најнови вести од Тетово, Гостивар и Полог, како и најважното од Македонија: хроника, култура, спорт и занимливости.';
     } else {
         return '';
     }

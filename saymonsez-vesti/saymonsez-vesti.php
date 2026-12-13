@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Saymon Sez Вести+ (Facebook + Google)
  * Description:       Автоматски ги објавува важните вести (Тетово, Гостивар, Полог) на Facebook страницата и додава SEO за Google: NewsArticle структурирани податоци, мета опис, Google News sitemap и IndexNow.
- * Version:           1.0.1
+ * Version:           1.0.2
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Saymon Sez
@@ -12,7 +12,7 @@
 
 defined('ABSPATH') || exit;
 
-define('SSZV_VERSION', '1.0.1');
+define('SSZV_VERSION', '1.0.2');
 define('SSZV_FILE', __FILE__);
 define('SSZV_OPT', 'sszv_settings');
 
