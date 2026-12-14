@@ -132,12 +132,14 @@ function sszv_jsonld(): array
             'mainEntityOfPage' => get_permalink($p),
             'url'              => get_permalink($p),
             'articleSection'   => wp_list_pluck($cats, 'name'),
+            // Редакцијата како автор — не го открива корисничкото име за најава.
             'author'           => [
-                '@type' => 'Person',
-                'name'  => get_the_author_meta('display_name', $p->post_author),
-                'url'   => get_author_posts_url($p->post_author),
+                '@type' => 'Organization',
+                'name'  => 'Редакција Saymon Sez',
+                'url'   => home_url('/about/'),
             ],
             'publisher'        => ['@id' => home_url('/#org')] + sszv_org(),
+            'isAccessibleForFree' => true,
         ];
         if ($img) {
             $article['image'] = [$img];
@@ -175,6 +177,109 @@ function sszv_jsonld(): array
     }
     return $out;
 }
+
+// --- Наслови, canonical и индексирање на архивите (1.0.4) ------------------
+
+/** Наслови за категориите што се бараат на Google („вести Тетово денес“…). */
+function sszv_category_title(string $slug, string $name): string
+{
+    $map = [
+        'tetovo'  => 'Вести од Тетово денес',
+        'region'  => 'Вести од Гостивар и Полог',
+        'lokalno' => 'Локални вести Тетово и Гостивар',
+        'hronika' => 'Хроника Тетово и Гостивар — МВР билтен',
+        'sport'   => 'Спорт Тетово и Гостивар — Шкендија, Тетекс, Арсими',
+        'kultura' => 'Култура Тетово и Гостивар — настани',
+        'makedonija' => 'Вести од Македонија денес',
+    ];
+    return $map[$slug] ?? ('Вести: ' . $name);
+}
+
+add_filter('document_title_parts', function ($parts) {
+    if (sszv_other_seo_plugin()) {
+        return $parts;
+    }
+    if (is_category()) {
+        $t = get_queried_object();
+        $parts['title'] = sszv_category_title($t->slug, $t->name);
+        $parts['site'] = 'Saymon Sez';
+    } elseif (is_home() && !is_front_page()) {
+        $parts['title'] = 'Вести од Тетово, Гостивар и Полог денес';
+        $parts['site'] = 'Saymon Sez';
+    } elseif (is_singular('post')) {
+        $parts['site'] = 'Saymon Sez';
+    }
+    return $parts;
+}, 20);
+
+/** Чист canonical (без ?ssz_lang и слично) за листите со вести. */
+function sszv_archive_canonical(): string
+{
+    $url = '';
+    if (is_category() || is_tag() || is_tax()) {
+        $l = get_term_link(get_queried_object());
+        $url = is_wp_error($l) ? '' : $l;
+    } elseif (is_home() && !is_front_page()) {
+        $url = get_permalink((int)get_option('page_for_posts'));
+    }
+    $paged = (int)get_query_var('paged');
+    if ($url && $paged > 1) {
+        $url = get_pagenum_link($paged, false);
+        $url = remove_query_arg(['ssz_lang'], $url);
+    }
+    return (string)$url;
+}
+
+add_action('wp_head', function () {
+    if (sszv_other_seo_plugin() || is_singular()) {
+        return; // поединечните страници веќе имаат canonical од WordPress
+    }
+    if ($c = sszv_archive_canonical()) {
+        echo '<link rel="canonical" href="' . esc_url($c) . '" />' . "\n";
+    }
+}, 1);
+
+// Местата (ssz_place) ги дуплираат категориите, а пребарувањето е тенка
+// содржина — Google нека ги следи линковите, но да не ги индексира.
+add_filter('wp_robots', function ($r) {
+    if (is_tax('ssz_place') || is_search() || is_author()) {
+        $r['noindex'] = true;
+        $r['follow'] = true;
+        unset($r['max-image-preview'], $r['max-snippet'], $r['max-video-preview']);
+    }
+    return $r;
+}, 30);
+
+// Sitemap: без страници со корисници, места и системски типови.
+add_filter('wp_sitemaps_add_provider', function ($provider, $name) {
+    return $name === 'users' ? false : $provider;
+}, 10, 2);
+add_filter('wp_sitemaps_taxonomies', function ($t) {
+    unset($t['ssz_place'], $t['product_tag']);
+    return $t;
+});
+add_filter('wp_sitemaps_post_types', function ($t) {
+    unset($t['mailpoet_page']);
+    return $t;
+});
+
+// Безбедност: не ги откривај корисничките имиња (автор-архиви и REST).
+add_action('template_redirect', function () {
+    if (is_author() || (isset($_GET['author']) && !is_admin())) {
+        wp_safe_redirect(home_url('/news/'), 301);
+        exit;
+    }
+}, 1);
+add_filter('rest_endpoints', function ($e) {
+    if (!is_user_logged_in()) {
+        unset($e['/wp/v2/users'], $e['/wp/v2/users/(?P<id>[\d]+)']);
+    }
+    return $e;
+});
+add_filter('oembed_response_data', function ($d) {
+    unset($d['author_name'], $d['author_url']);
+    return $d;
+});
 
 // --- Google News sitemap + IndexNow клуч ----------------------------------
 

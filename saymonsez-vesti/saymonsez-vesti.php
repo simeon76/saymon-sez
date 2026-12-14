@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Saymon Sez Вести+ (Facebook + Google)
  * Description:       Автоматски ги објавува важните вести (Тетово, Гостивар, Полог) на Facebook страницата и додава SEO за Google: NewsArticle структурирани податоци, мета опис, Google News sitemap и IndexNow.
- * Version:           1.0.3
+ * Version:           1.0.4
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Saymon Sez
@@ -12,7 +12,7 @@
 
 defined('ABSPATH') || exit;
 
-define('SSZV_VERSION', '1.0.3');
+define('SSZV_VERSION', '1.0.4');
 define('SSZV_FILE', __FILE__);
 define('SSZV_OPT', 'sszv_settings');
 
@@ -128,7 +128,13 @@ add_action('rest_api_init', function () {
         'callback'            => function () {
             global $wp_rest_application_password_status;
             $err = is_wp_error($wp_rest_application_password_status) ? $wp_rest_application_password_status->get_error_code() : null;
+            $hdr = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
+            $user = (string)($_SERVER['PHP_AUTH_USER'] ?? '');
             return [
+                'auth_scheme'           => $hdr !== '' ? strtolower(strtok($hdr, ' ')) : null,
+                'basic_user_parsed'     => $user !== '',
+                'user_found'            => $user !== '' ? (bool)(get_user_by('login', $user) ?: get_user_by('email', $user)) : null,
+                'app_passwords_in_use'  => class_exists('WP_Application_Passwords') && WP_Application_Passwords::is_in_use(),
                 'auth_header_received'  => !empty($_SERVER['PHP_AUTH_USER']) || !empty($_SERVER['HTTP_AUTHORIZATION']) || !empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION']),
                 'app_passwords_enabled' => function_exists('wp_is_application_passwords_available') && wp_is_application_passwords_available(),
                 'logged_in_user'        => is_user_logged_in() ? wp_get_current_user()->user_login : null,
