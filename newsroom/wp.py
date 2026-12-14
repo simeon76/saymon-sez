@@ -11,6 +11,7 @@
   dup URL [ТЕКСТ ...]            дали изворот/темата веќе е објавена (излез: DUP/NEW)
   media КЛУЧЕН_ЗБОР [...]        барај постоечки слики во библиотеката (по alt текст)
   upload ДАТОТЕКА --alt ТЕКСТ    качи слика; печати media ID
+  photo URL --credit ИЗВОР --alt ТЕКСТ   фотографијата од изворот → медиуми (со „Фото: …“)
   publish ПОСТ.json [--draft]    објави вест (види PLAYBOOK.md за полињата)
   status ID                      статус на објавата и Facebook резултатот
 """
@@ -159,6 +160,80 @@ def cmd_upload(a):
     print(m["id"])
 
 
+def fetch(url, accept="*/*", limit=15_000_000):
+    # кирилица во патеката (telma.com.mk/вести/…) → %-кодирање
+    url = urllib.parse.quote(url, safe=":/?#[]@!$&'()*+,;=%~")
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (compatible; SaymonSezNewsroom/1.0; +https://saymonsez.mk)",
+        "Accept": accept, "Accept-Language": "mk,en;q=0.5"})
+    with urllib.request.urlopen(req, timeout=45) as r:
+        return r.read(limit), r.headers.get("Content-Type", ""), r.geturl()
+
+
+def find_photo(page_url):
+    """Главната фотографија на статијата: og:image → twitter:image → прва голема <img>."""
+    html, _, final = fetch(page_url, "text/html")
+    html = html.decode("utf-8", "replace")
+    cands = []
+    for pat in (r'<meta[^>]+(?:property|name)=["\']og:image(?::url)?["\'][^>]*content=["\']([^"\']+)',
+                r'<meta[^>]+content=["\']([^"\']+)["\'][^>]*(?:property|name)=["\']og:image(?::url)?["\']',
+                r'<meta[^>]+name=["\']twitter:image["\'][^>]*content=["\']([^"\']+)',
+                r'<img[^>]+(?:data-src|src)=["\']([^"\']+\.(?:jpe?g|png|webp)[^"\']*)'):
+        cands += re.findall(pat, html, re.I)
+    seen, out = set(), []
+    for c in cands:
+        u = urllib.parse.urljoin(final, c.replace("&amp;", "&").strip())
+        if u not in seen and not re.search(r"logo|favicon|icon|avatar|placeholder|default|build/assets|banner|-bg[-.]|facebook\.png|share\.png", u, re.I):
+            seen.add(u)
+            out.append(u)
+    return out
+
+
+def cmd_photo(a):
+    """Преземи ја фотографијата од изворот и качи ја со наведен извор (Фото: …)."""
+    from io import BytesIO
+    try:
+        from PIL import Image
+    except ImportError:
+        Image = None
+    urls = [a.image] if a.image else find_photo(a.source)
+    if not urls:
+        sys.exit("НЕМА ФОТОГРАФИЈА во изворот — пробај друг извор или постоечка слика (wp.py media).")
+    for u in urls[:6]:
+        try:
+            data, ctype, _ = fetch(u, "image/*")
+        except Exception as e:  # noqa: BLE001 — пробај следна
+            print(f"  прескокнато {u}: {e}", file=sys.stderr)
+            continue
+        if Image is not None:
+            try:
+                im = Image.open(BytesIO(data))
+                im.load()
+            except Exception:  # noqa: BLE001
+                continue
+            if im.width < a.min_width:
+                print(f"  премала ({im.width}px) {u}", file=sys.stderr)
+                continue
+            if im.mode not in ("RGB", "L"):
+                im = im.convert("RGB")
+            if im.width > 1600:
+                im = im.resize((1600, round(im.height * 1600 / im.width)))
+            buf = BytesIO()
+            im.save(buf, "JPEG", quality=85, optimize=True)  # без EXIF/метаподатоци
+            data, ext = buf.getvalue(), "jpg"
+        else:
+            ext = (mimetypes.guess_extension(ctype.split(";")[0]) or ".jpg").lstrip(".")
+        slug = re.sub(r"[^a-z0-9-]", "", (a.name or "foto").lower())[:60] or "foto"
+        m = call("POST", "/wp/v2/media", raw=data, headers={
+            "Content-Type": "image/jpeg" if ext == "jpg" else (ctype or "application/octet-stream"),
+            "Content-Disposition": f'attachment; filename="{slug}.{ext}"'})
+        caption = f'Фото: <a href="{a.source}" rel="nofollow">{a.credit}</a>'
+        call("POST", f"/wp/v2/media/{m['id']}", data={"alt_text": a.alt, "caption": caption})
+        print(json.dumps({"id": m["id"], "image": u, "credit": a.credit}, ensure_ascii=False))
+        return
+    sys.exit("НЕМА ПОГОДНА ФОТОГРАФИЈА (сите се недостапни или премали).")
+
+
 def cmd_publish(a):
     with open(a.file, encoding="utf-8") as f:
         p = json.load(f)
@@ -205,6 +280,11 @@ def main():
     s = sp.add_parser("media"); s.add_argument("query", nargs="+"); s.set_defaults(fn=cmd_media)
     s = sp.add_parser("upload"); s.add_argument("file"); s.add_argument("--alt", required=True)
     s.add_argument("--caption", default=""); s.set_defaults(fn=cmd_upload)
+    s = sp.add_parser("photo"); s.add_argument("source", help="URL на статијата-извор")
+    s.add_argument("--credit", required=True, help="име на медиумот/институцијата, пр. МВР или Телма")
+    s.add_argument("--alt", required=True); s.add_argument("--name", default="", help="латинично име на датотеката")
+    s.add_argument("--image", default="", help="директен URL на фотографијата (ако автоматското не ја најде)")
+    s.add_argument("--min-width", type=int, default=600); s.set_defaults(fn=cmd_photo)
     s = sp.add_parser("publish"); s.add_argument("file"); s.add_argument("--draft", action="store_true")
     s.set_defaults(fn=cmd_publish)
     s = sp.add_parser("status"); s.add_argument("id", type=int); s.set_defaults(fn=cmd_status)

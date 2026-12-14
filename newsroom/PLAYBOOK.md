@@ -38,7 +38,9 @@ python3 newsroom/wp.py recent --days 3      # што е веќе објавен�
 
 Медиуми: `mia.mk`, `sdk.mk`, `telma.com.mk`, `4news.mk`, `bulevar.mk`, `slobodenpecat.mk`,
 `novamakedonija.com.mk`, `plusinfo.mk`, `kanal5.com.mk`, `mrt.com.mk`, `lokalno.mk`,
-`tv21.tv`, `portalb.mk`, `360stepeni.mk`.
+`tv21.tv`, `portalb.mk`, `360stepeni.mk`, `info7.mk`, `gostivarpress.mk`, `tetovanews.info`,
+`akademik.mk`. Институции: `brvenica.gov.mk`, `finance.gov.mk`, `inova.gov.mk`, `stat.mk`,
+`sobranie.mk`, `mchamber.mk`.
 
 Пребарување: WebSearch („Тетово“, „Гостивар“, „Полог“, „СВР Тетово“, „Шкендија“, „Арсими“…)
 и Google News RSS: `https://news.google.com/rss/search?q=Тетово+when:1d&hl=mk&gl=MK&ceid=MK:mk`.
@@ -65,7 +67,7 @@ python3 newsroom/wp.py recent --days 3      # што е веќе објавен�
 
 ```html
 <p class="wp-block-paragraph">Извор: <a href="URL">Медиум, ДД.ММ.ГГГГ</a>. Проверено: ДД.ММ.ГГГГ.</p>
-<p class="wp-block-paragraph">Слика: оригинална илустрација на Saymon Sez; не е фотографија од настанот.</p>
+<p class="wp-block-paragraph">Фото: <a href="URL-на-изворот-на-фотографијата">Медиум/институција</a>.</p>
 ```
 
   Секој параграф во `content` е `<p class="wp-block-paragraph">…</p>`.
@@ -83,17 +85,30 @@ python3 newsroom/wp.py recent --days 3      # што е веќе објавен�
 Места `places` (slug): `tetovo`, `gostivar`, `brvenica`, `zelino`, `tearce`, `jegunovce`,
 `bogovinje`, `vrapciste`, `mavrovo-rostuse`, `makedonija`.
 
-## 5. Слика (задолжително за секоја вест)
+## 5. Фотографија (задолжително) — од изворот, НЕ ВИ-слики
 
-1. Прво провери библиотеката: `python3 newsroom/wp.py media фудбал` (или „отпад“, „полиција“,
-   „струја“…). Ако има соодветна **тематска ВИ-илустрација**, употреби го нејзиниот ID.
-2. Ако нема → направи нова оригинална:
+Одлука на сопственикот: **се користат фотографиите од изворите, со наведен извор.
+Не се креираат ВИ-слики и не се користи `card.js`.**
+
+1. Земи ја главната фотографија од изворната статија и качи ја со потпис „Фото: …“:
    ```bash
-   node newsroom/card.js --title "НАСЛОВ" --kind hronika --place "Тетово" --out /tmp/slug.png
-   python3 newsroom/wp.py upload /tmp/slug.png --alt "Илустрација: <опис>; не е фотографија од настанот"
+   python3 newsroom/wp.py photo "URL-на-изворот" --credit "Телма" \
+       --alt "Опис на фотографијата (што се гледа), Тетово" --name tetovo-kameri-otpad
    ```
-   `kind`: vesti, hronika, sport, kultura, ekonomija, komunalno, zdravje, obrazovanie, politika, zanimlivosti.
-3. **Никогаш** не презимај фотографии од медиумите или од Facebook (авторски права).
+   Печати `{"id": …}` → тоа е `featured_media`.
+2. Редослед на извори за фотографија: **официјални институции** (Општина Тетово/Гостивар,
+   Влада, МВР, ФФМ, министерства — нивните фотографии се за јавноста) → медиумот од кој е
+   веста → друг медиум што ја пренел истата вест.
+3. Ако автоматски не најде (или ја зема логото/банер) → отвори ја страницата, најди го
+   URL-то на вистинската фотографија и додај `--image "URL"`.
+4. Ако ниту еден извор нема фотографија (пр. билтенот на МВР) → употреби постоечка
+   **вистинска фотографија** од библиотеката (`python3 newsroom/wp.py media тетово`) што е
+   поврзана со темата/местото, со нејзиниот оригинален потпис. Не употребувај ВИ-илустрации
+   за нови вести.
+5. **Никогаш** не земај фотографии од приватни Facebook/Instagram профили, фотографии со
+   препознатливи жртви, малолетници или регистарски таблички, и фотографии со туѓ воден жиг
+   преку целата слика.
+6. Alt-текстот опишува што има на фотографијата (не наслов на веста).
 
 ## 6. Објавување
 
