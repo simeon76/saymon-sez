@@ -227,7 +227,7 @@ def cmd_photo(a):
         m = call("POST", "/wp/v2/media", raw=data, headers={
             "Content-Type": "image/jpeg" if ext == "jpg" else (ctype or "application/octet-stream"),
             "Content-Disposition": f'attachment; filename="{slug}.{ext}"'})
-        caption = f'Фото: <a href="{a.source}" rel="nofollow">{a.credit}</a>'
+        caption = f'Фото: {a.credit}'  # без надворешен линк (правило на сопственикот)
         call("POST", f"/wp/v2/media/{m['id']}", data={"alt_text": a.alt, "caption": caption})
         print(json.dumps({"id": m["id"], "image": u, "credit": a.credit}, ensure_ascii=False))
         return
