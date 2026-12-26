@@ -14,6 +14,7 @@
   photo URL --credit ИЗВОР --alt ТЕКСТ   фотографијата од изворот → медиуми (со „Фото: …“)
   publish ПОСТ.json [--draft]    објави вест (види PLAYBOOK.md за полињата)
   status ID                      статус на објавата и Facebook резултатот
+  tags ID ТАГ [ТАГ ...]          додај тагови на вест (латиничната верзија се додава сама)
 """
 import argparse
 import json
@@ -71,6 +72,46 @@ def terms(tax):
     for t in call("GET", f"/wp/v2/{tax}", params={"per_page": 100, "_fields": "id,slug,name"}):
         out[t["slug"]] = t["id"]
     return out
+
+
+_LAT = {"а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "ѓ": "gj", "е": "e", "ж": "zh", "з": "z",
+        "ѕ": "dz", "и": "i", "ј": "j", "к": "k", "л": "l", "љ": "lj", "м": "m", "н": "n", "њ": "nj",
+        "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "ќ": "kj", "у": "u", "ф": "f", "х": "h",
+        "ц": "c", "ч": "ch", "џ": "dzh", "ш": "sh", "ѐ": "e", "ѝ": "i"}
+
+
+def latin(text):
+    """Македонска кирилица → латиница (Тетово → Tetovo, МВР → MVR, Попова Шапка → Popova Shapka)."""
+    def word(w):
+        if len(w) > 1 and w.isupper():           # кратенки: МВР → MVR
+            return "".join(_LAT.get(c.lower(), c) for c in w).upper()
+        out = "".join(_LAT.get(c.lower(), c) if c.lower() in _LAT else c for c in w)
+        return out[:1].upper() + out[1:] if w[:1].isupper() else out
+    return re.sub(r"\w+", lambda m: word(m.group(0)), text)
+
+
+def tag_ids(names):
+    """За секој таг на кирилица додава и латинична верзија; ги креира ако ги нема. Враќа ID-ја."""
+    want = []
+    for n in names:
+        n = re.sub(r"[„“”\"'«»]", "", n).strip()
+        if not n:
+            continue
+        for v in (n, latin(n)):
+            if v.lower() not in [w.lower() for w in want]:
+                want.append(v)
+    ids = []
+    for name in want:
+        found = [t for t in call("GET", "/wp/v2/tags", params={"search": name, "per_page": 100, "_fields": "id,name"})
+                 if t["name"].lower() == name.lower()]
+        if found:
+            ids.append(found[0]["id"])
+            continue
+        body = {"name": name}
+        if re.fullmatch(r"[A-Za-z0-9 .\-]+", name):
+            body["slug"] = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+        ids.append(call("POST", "/wp/v2/tags", data=body)["id"])
+    return ids
 
 
 def strip(html):
@@ -259,8 +300,19 @@ def cmd_publish(a):
         body["featured_media"] = int(p["featured_media"])
     if p.get("date"):
         body["date"] = p["date"]
+    if p.get("tags"):
+        body["tags"] = tag_ids(p["tags"])
     r = call("POST", "/wp/v2/posts", data=body)
     print(json.dumps({"id": r["id"], "status": r["status"], "link": r["link"]}, ensure_ascii=False))
+
+
+def cmd_tags(a):
+    """Додај тагови (кирилица + латиница) на постоечка вест."""
+    cur = call("GET", f"/wp/v2/posts/{a.id}", params={"_fields": "tags"}).get("tags", [])
+    new = tag_ids(a.tags)
+    r = call("POST", f"/wp/v2/posts/{a.id}", data={"tags": list(dict.fromkeys(cur + new))})
+    names = [t["name"] for t in call("GET", "/wp/v2/tags", params={"include": ",".join(map(str, r["tags"])), "per_page": 100, "_fields": "name"})]
+    print(json.dumps({"id": a.id, "tags": names}, ensure_ascii=False))
 
 
 def cmd_status(a):
@@ -288,6 +340,7 @@ def main():
     s = sp.add_parser("publish"); s.add_argument("file"); s.add_argument("--draft", action="store_true")
     s.set_defaults(fn=cmd_publish)
     s = sp.add_parser("status"); s.add_argument("id", type=int); s.set_defaults(fn=cmd_status)
+    s = sp.add_parser("tags"); s.add_argument("id", type=int); s.add_argument("tags", nargs="+"); s.set_defaults(fn=cmd_tags)
     a = ap.parse_args()
     a.fn(a)
 
