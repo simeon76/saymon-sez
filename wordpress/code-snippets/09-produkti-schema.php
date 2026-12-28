@@ -1,6 +1,6 @@
 /* Saymon Sez — дополнување на структурираните податоци на производите (Google Merchant listings):
  * brand, validFrom, shippingDetails со цена на достава од поставките на WooCommerce
- * и hasMerchantReturnPolicy кога политиката за враќање е објавена. */
+ * и hasMerchantReturnPolicy (14 дена; персонализираните без враќање) кога страницата за враќање е објавена. */
 
 if ( ! function_exists( 'ssz_schema_flat_rate' ) ) {
 	/** Цената на „Курирска достава“ (flat_rate) за зоната Македонија, од поставките на WooCommerce. */
@@ -47,15 +47,22 @@ add_filter( 'woocommerce_structured_data_product', function ( $markup, $product 
 
 	$return_policy = null;
 	$refund_page   = (int) get_option( 'woocommerce_refund_returns_page_id' );
-	$policy        = get_option( 'ssz_return_policy' ); // поставува се кога сопственикот ќе ја потврди политиката
-	if ( is_array( $policy ) && ! empty( $policy['days'] ) && $refund_page && 'publish' === get_post_status( $refund_page ) ) {
-		$return_policy = array(
+	// Политика на сопственикот (28.12.2026): 14 дена, доставата при враќање ја плаќа купувачот,
+	// персонализираните производи не се враќаат.
+	if ( $refund_page && 'publish' === get_post_status( $refund_page ) ) {
+		$personal = (bool) preg_match( '/персонализиран/ui', $product->get_name() );
+		$return_policy = $personal ? array(
+			'@type'                => 'MerchantReturnPolicy',
+			'applicableCountry'    => 'MK',
+			'returnPolicyCategory' => 'https://schema.org/MerchantReturnNotPermitted',
+			'merchantReturnLink'   => get_permalink( $refund_page ),
+		) : array(
 			'@type'                => 'MerchantReturnPolicy',
 			'applicableCountry'    => 'MK',
 			'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow',
-			'merchantReturnDays'   => (int) $policy['days'],
+			'merchantReturnDays'   => 14,
 			'returnMethod'         => 'https://schema.org/ReturnByMail',
-			'returnFees'           => ! empty( $policy['free'] ) ? 'https://schema.org/FreeReturn' : 'https://schema.org/ReturnShippingFees',
+			'returnFees'           => 'https://schema.org/ReturnShippingFees',
 			'merchantReturnLink'   => get_permalink( $refund_page ),
 		);
 	}
